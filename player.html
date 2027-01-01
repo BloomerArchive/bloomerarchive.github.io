@@ -1,0 +1,625 @@
+<!-- this is temporary and will eventually be on the MiniTune (MiniPlayer) website. :) -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b0c10">
+<title>Bloomer Archive — Voice Player</title>
+
+<style>
+:root {
+  --bg:#0b0c10;
+  --surface:#14161f;
+  --hover:#1e2130;
+  --accent:#38bdf8;
+  --text:#f3f4f6;
+  --muted:#9ca3af;
+  --border:#232736;
+}
+* {
+  box-sizing:border-box;
+  margin:0;
+  padding:0;
+  font-family:system-ui,-apple-system,sans-serif;
+}
+body {
+  background:var(--bg);
+  color:var(--text);
+  padding:20px;
+  display:flex;
+  justify-content:center;
+  min-height:100vh;
+}
+.container {
+  width:100%;
+  max-width:560px;
+}
+.brand {
+  text-align:center;
+  margin:12px 0 22px;
+}
+.brand h1 {
+  font-size:1.35rem;
+  letter-spacing:-.5px;
+}
+.brand p {
+  color:var(--muted);
+  font-size:.8rem;
+  margin-top:4px;
+}
+.card,.playlist {
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:18px;
+}
+.card {
+  padding:23px;
+  text-align:center;
+  margin-bottom:15px;
+}
+.badge {
+  display:inline-block;
+  background:rgba(56,189,248,.13);
+  color:var(--accent);
+  padding:5px 12px;
+  border-radius:30px;
+  font-size:.68rem;
+  font-weight:800;
+  letter-spacing:1px;
+  text-transform:uppercase;
+  margin-bottom:13px;
+}
+.title {
+  font-size:1.25rem;
+  font-weight:750;
+  overflow-wrap:anywhere;
+}
+.artist {
+  color:var(--muted);
+  font-size:.85rem;
+  margin:5px 0 17px;
+}
+audio {
+  width:100%;
+  height:42px;
+  margin-bottom:16px;
+}
+.controls {
+  display:flex;
+  justify-content:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+button {
+  background:var(--hover);
+  color:var(--text);
+  border:1px solid var(--border);
+  border-radius:30px;
+  padding:10px 15px;
+  font-weight:650;
+  font-size:.82rem;
+  cursor:pointer;
+}
+button:active {
+  transform:scale(.97);
+}
+button.primary {
+  background:var(--accent);
+  color:#05080f;
+  border-color:var(--accent);
+}
+button.voice {
+  background:rgba(56,189,248,.12);
+  color:var(--accent);
+  border-color:rgba(56,189,248,.3);
+  margin-top:12px;
+  width:100%;
+}
+button:disabled {
+  opacity:.45;
+  cursor:not-allowed;
+}
+.voice-status {
+  font-size:.75rem;
+  color:var(--muted);
+  margin-top:9px;
+  min-height:18px;
+}
+.filters {
+  display:flex;
+  gap:8px;
+  margin-bottom:12px;
+}
+input,select {
+  background:var(--surface);
+  color:var(--text);
+  border:1px solid var(--border);
+  padding:12px;
+  border-radius:12px;
+  font-size:.85rem;
+  min-width:0;
+}
+input {
+  flex:1;
+  width:50%;
+}
+select {
+  max-width:45%;
+}
+.header {
+  padding:14px 16px;
+  color:var(--muted);
+  font-size:.78rem;
+  border-bottom:1px solid var(--border);
+  display:flex;
+  justify-content:space-between;
+}
+ul {
+  list-style:none;
+  max-height:48vh;
+  overflow-y:auto;
+}
+li {
+  padding:12px 16px;
+  border-bottom:1px solid #1b1e2b;
+  cursor:pointer;
+}
+li:hover {
+  background:var(--hover);
+}
+li.active {
+  background:rgba(56,189,248,.09);
+  border-left:3px solid var(--accent);
+}
+li.active .t {
+  color:var(--accent);
+  font-weight:750;
+}
+.t {
+  display:block;
+  font-size:.9rem;
+}
+.a {
+  display:block;
+  color:var(--muted);
+  font-size:.74rem;
+  margin-top:3px;
+}
+.empty {
+  padding:25px;
+  text-align:center;
+  color:var(--muted);
+  font-size:.85rem;
+}
+.footer {
+  text-align:center;
+  font-size:.72rem;
+  color:var(--muted);
+  padding:18px;
+}
+@media(max-width:400px) {
+  .filters {flex-direction:column;}
+  input,select {width:100%;max-width:none;}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="brand">
+    <h1>Bloomer Archive</h1>
+    <p>Your personal Sage Douglas music archive</p>
+  </div>
+
+  <div class="card">
+    <div class="badge" id="badge">Connecting...</div>
+    <div class="title" id="title">Loading Archive</div>
+    <div class="artist" id="artist">Fetching music from GitHub</div>
+
+    <audio id="player" controls preload="metadata"></audio>
+
+    <div class="controls">
+      <button onclick="previous()">⏮ Prev</button>
+      <button class="primary" onclick="toggle()">⏯ Play</button>
+      <button onclick="next()">Next ⏭</button>
+      <button onclick="shuffle()">🔀 Shuffle</button>
+    </div>
+
+    <button class="voice" id="voiceButton" onclick="startVoice()">
+      🎙 Voice Commands
+    </button>
+    <div class="voice-status" id="voiceStatus">
+      Voice control is ready to initialize.
+    </div>
+  </div>
+
+  <div class="filters">
+    <input
+      id="search"
+      placeholder="Search songs or artists..."
+      oninput="filterTracks()"
+    >
+
+    <select id="project" onchange="filterTracks()">
+      <option value="ALL">All Projects</option>
+      <option value="Phantom Sage">Phantom Sage</option>
+      <option value="Bloomer">Bloomer</option>
+      <option value="Andron Meta">Andron Meta</option>
+      <option value="Nimbus Garden">Nimbus Garden</option>
+      <option value="Waste of Breath">Waste of Breath</option>
+      <option value="Until Ruins">Until Ruins</option>
+      <option value="Sage FNTM">Sage FNTM</option>
+      <option value="YukoEXE">YukoEXE</option>
+      <option value="Luna">Luna</option>
+    </select>
+  </div>
+
+  <div class="playlist">
+    <div class="header">
+      <span id="count">Loading tracks...</span>
+      <span>GITHUB ARCHIVE</span>
+    </div>
+    <ul id="list"></ul>
+  </div>
+
+  <div class="footer">
+    Bloomer Archive · Powered by GitHub Pages
+  </div>
+
+</div>
+
+<script>
+const API_URL =
+  "https://api.github.com/repos/BloomerArchive/bloomerarchive.github.io/git/trees/main?recursive=1";
+
+const RAW_URL =
+  "https://raw.githubusercontent.com/BloomerArchive/bloomerarchive.github.io/main/";
+
+const audio = document.getElementById("player");
+
+let allTracks = [];
+let queue = [];
+let index = 0;
+let repeat = false;
+let recognition = null;
+
+async function init() {
+  try {
+    const response = await fetch(API_URL);
+
+    if (!response.ok) {
+      throw new Error("GitHub API returned HTTP " + response.status);
+    }
+
+    const data = await response.json();
+
+    if (!data.tree) {
+      throw new Error("Invalid GitHub response");
+    }
+
+    allTracks = data.tree
+      .filter(file =>
+        file.type === "blob" &&
+        file.path.startsWith("assets/songs/") &&
+        /\.mp3$/i.test(file.path)
+      )
+      .map(file => {
+        const filename = file.path.split("/").pop();
+
+        const clean = filename
+          .replace(/\.mp3$/i, "")
+          .replace(/\s*\((Seal Desktop|Seal|mp3\.pm|Newgrounds|SPOTISAVER|YT)\)/gi, "")
+          .trim();
+
+        const match = clean.match(/^(.*?)\s+[-‒]\s+(.*)$/);
+
+        return {
+          raw: filename,
+          path: file.path,
+          url: RAW_URL + file.path.split("/").map(encodeURIComponent).join("/"),
+          artist: match ? match[1].replace(/_/g, " & ") : "Bloomer Archive",
+          title: match ? match[2] : clean
+        };
+      });
+
+    allTracks.sort((a,b) => a.title.localeCompare(b.title));
+
+    if (!allTracks.length) {
+      throw new Error("No MP3 tracks found in assets/songs/");
+    }
+
+    queue = [...allTracks];
+
+    document.getElementById("badge").textContent = "Archive Ready";
+    document.getElementById("artist").textContent =
+      allTracks.length + " tracks discovered";
+
+    document.getElementById("count").textContent =
+      allTracks.length + " tracks";
+
+    render();
+
+    const params = new URLSearchParams(location.search);
+
+    if (params.get("autoplay") === "1") {
+      shuffle();
+    } else {
+      load(0, false);
+    }
+
+  } catch (error) {
+    document.getElementById("badge").textContent = "Connection Error";
+    document.getElementById("title").textContent = error.message;
+    document.getElementById("artist").textContent =
+      "Check your GitHub repository and internet connection.";
+    document.getElementById("count").textContent = "Unable to load archive";
+  }
+}
+
+function render() {
+  const list = document.getElementById("list");
+
+  document.getElementById("count").textContent =
+    queue.length + " tracks";
+
+  if (!queue.length) {
+    list.innerHTML = '<div class="empty">No matching songs found.</div>';
+    return;
+  }
+
+  list.innerHTML = queue.map((track,i) => `
+    <li class="${i === index ? "active" : ""}"
+        onclick="load(${i},true)">
+      <span class="t">${escapeHTML(track.title)}</span>
+      <span class="a">${escapeHTML(track.artist)}</span>
+    </li>
+  `).join("");
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  })[char]);
+}
+
+function load(i, play = true) {
+  if (!queue.length) return;
+
+  index = (i + queue.length) % queue.length;
+
+  const track = queue[index];
+
+  audio.src = track.url;
+
+  document.getElementById("title").textContent = track.title;
+  document.getElementById("artist").textContent = track.artist;
+  document.getElementById("badge").textContent =
+    play ? "Now Playing" : "Ready";
+
+  render();
+
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: "Bloomer Archive"
+    });
+
+    navigator.mediaSession.setActionHandler("play", () => audio.play());
+    navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+    navigator.mediaSession.setActionHandler("previoustrack", previous);
+    navigator.mediaSession.setActionHandler("nexttrack", next);
+  }
+
+  if (play) {
+    audio.play().catch(() => {
+      document.getElementById("badge").textContent = "Ready to Play";
+    });
+  }
+}
+
+function next() {
+  if (!queue.length) return;
+
+  if (repeat) {
+    load(index, true);
+  } else {
+    load(index + 1, true);
+  }
+}
+
+function previous() {
+  if (!queue.length) return;
+  load(index - 1, true);
+}
+
+function toggle() {
+  if (!audio.src && queue.length) {
+    load(index, true);
+  } else if (audio.paused) {
+    audio.play().catch(() => {});
+  } else {
+    audio.pause();
+  }
+}
+
+function shuffle() {
+  if (!queue.length) return;
+
+  for (let i = queue.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [queue[i],queue[j]] = [queue[j],queue[i]];
+  }
+
+  load(0,true);
+}
+
+function filterTracks() {
+  const search = document.getElementById("search").value.toLowerCase();
+  const project = document.getElementById("project").value.toLowerCase();
+
+  const current = queue[index];
+
+  queue = allTracks.filter(track => {
+    const matchesSearch =
+      (track.title + " " + track.artist + " " + track.raw)
+        .toLowerCase().includes(search);
+
+    const matchesProject =
+      project === "all" ||
+      track.artist.toLowerCase().includes(project);
+
+    return matchesSearch && matchesProject;
+  });
+
+  index = current ? queue.findIndex(t => t.path === current.path) : 0;
+
+  if (index < 0) index = 0;
+
+  render();
+
+  if (queue.length && current &&
+      !queue.some(t => t.path === current.path)) {
+    load(0,false);
+  }
+}
+
+audio.addEventListener("ended", next);
+
+audio.addEventListener("play", () => {
+  document.getElementById("badge").textContent = "Now Playing";
+});
+
+audio.addEventListener("pause", () => {
+  document.getElementById("badge").textContent = "Paused";
+});
+
+
+// VOICE CONTROL
+function startVoice() {
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    document.getElementById("voiceStatus").textContent =
+      "Voice recognition isn't supported by this browser.";
+    return;
+  }
+
+  if (!recognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+      document.getElementById("voiceStatus").textContent =
+        "Listening... Say a command.";
+      document.getElementById("voiceButton").textContent =
+        "🎙 Listening...";
+    };
+
+    recognition.onresult = event => {
+      const command = event.results[0][0].transcript.toLowerCase();
+
+      document.getElementById("voiceStatus").textContent =
+        "Heard: " + command;
+
+      handleVoice(command);
+    };
+
+    recognition.onerror = event => {
+      document.getElementById("voiceStatus").textContent =
+        "Voice error: " + event.error;
+    };
+
+    recognition.onend = () => {
+      document.getElementById("voiceButton").textContent =
+        "🎙 Voice Commands";
+    };
+  }
+
+  try {
+    recognition.start();
+  } catch (error) {
+    document.getElementById("voiceStatus").textContent =
+      "Please wait before trying again.";
+  }
+}
+
+function handleVoice(command) {
+  if (command.includes("next")) {
+    next();
+    return;
+  }
+
+  if (command.includes("previous") || command.includes("back")) {
+    previous();
+    return;
+  }
+
+  if (command.includes("shuffle")) {
+    shuffle();
+    return;
+  }
+
+  if (command.includes("pause") || command.includes("stop")) {
+    audio.pause();
+    return;
+  }
+
+  if (command.includes("resume") || command.includes("continue")) {
+    toggle();
+    return;
+  }
+
+  if (command.includes("repeat")) {
+    repeat = !repeat;
+    document.getElementById("voiceStatus").textContent =
+      repeat ? "Repeat enabled." : "Repeat disabled.";
+    return;
+  }
+
+  if (command.includes("play")) {
+    const query = command.replace(/^play\s*/, "").trim();
+
+    if (!query || query === "something" || query === "music") {
+      shuffle();
+      return;
+    }
+
+    const match = allTracks.find(track =>
+      (track.title + " " + track.artist)
+        .toLowerCase().includes(query)
+    );
+
+    if (match) {
+      document.getElementById("search").value = "";
+      document.getElementById("project").value = "ALL";
+      queue = [...allTracks];
+      load(queue.findIndex(t => t.path === match.path),true);
+      document.getElementById("voiceStatus").textContent =
+        "Playing " + match.title;
+    } else {
+      document.getElementById("voiceStatus").textContent =
+        "Couldn't find that song.";
+    }
+
+    return;
+  }
+
+  document.getElementById("voiceStatus").textContent =
+    "Command not recognized. Try next, shuffle, or play a song.";
+}
+
+init();
+</script>
+</body>
+</html>
