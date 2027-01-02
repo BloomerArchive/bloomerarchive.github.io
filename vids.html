@@ -3,17 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BloomerArchive</title>
+  <title>v. | Bloomer Archive</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f0f0f; color: #f1f1f1; margin: 0; padding: 24px; }
-    header { max-width: 1400px; margin: 0 auto 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+    header { max-width: 1400px; margin: 0 auto 20px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
     h1 { font-size: 1.5rem; margin: 0; }
-    #stats { font-size: 14px; color: #888; }
-    #search { width: 100%; max-width: 420px; padding: 10px 14px; border-radius: 6px; border: 1px solid #333; background: #1c1c1c; color: #fff; font-size: 14px; }
+    #stats { font-size: 14px; color: #888; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; max-width: 1400px; margin: 0 auto 24px; }
+    .tab { background: #1c1c1c; border: 1px solid #333; color: #ccc; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+    .tab.active { background: #f1f1f1; color: #0f0f0f; font-weight: 600; border-color: #f1f1f1; }
+    #search { flex: 1; min-width: 240px; max-width: 420px; padding: 9px 14px; border-radius: 6px; border: 1px solid #333; background: #1c1c1c; color: #fff; font-size: 14px; margin-left: auto; }
     .grid { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
     .card { background: #1a1a1a; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; border: 1px solid #2a2a2a; }
-    video { width: 100%; aspect-ratio: 9 / 16; background: #000; object-fit: contain; }
+    video, img { width: 100%; aspect-ratio: 9 / 16; background: #000; object-fit: contain; display: block; }
     .info { padding: 12px; font-size: 13px; line-height: 1.4; word-break: break-word; color: #ccc; }
+    .badge { display: inline-block; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #2a2a2a; color: #aaa; margin-bottom: 6px; }
     .raw-link { display: inline-block; margin-top: 6px; color: #58a6ff; text-decoration: none; font-size: 12px; }
     .raw-link:hover { text-decoration: underline; }
     .err-msg { color: #ff6b6b; font-size: 12px; margin-top: 4px; }
@@ -23,10 +27,17 @@
   <header>
     <div>
       <h1>BloomerArchive</h1>
-      <div id="stats">Loading videos...</div>
+      <div id="stats">Scanning repository...</div>
     </div>
-    <input type="text" id="search" placeholder="Search titles, #tags, or video ID...">
   </header>
+
+  <div class="controls">
+    <button class="tab active" data-filter="all">All Media</button>
+    <button class="tab" data-filter="main-video">Main Videos</button>
+    <button class="tab" data-filter="ig-video">IG Videos</button>
+    <button class="tab" data-filter="ig-photo">IG Photos</button>
+    <input type="text" id="search" placeholder="Search titles, Post #, #tags, or ID...">
+  </div>
 
   <div class="grid" id="grid"></div>
 
@@ -38,90 +49,143 @@
     const apiBase = ["https:/", "api" + ".github.com", "repos", owner, repo].join("/");
     const rawBase = ["https:/", "raw" + ".githubusercontent.com", owner, repo, branch].join("/");
 
-    let allVideos = [];
-    let hasDotFolder = false;
+    let allItems = [];
+    let currentFilter = "all";
 
-    function strictEncode(str) {
+    function strictEncodeSegment(str) {
       return encodeURIComponent(str).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
     }
 
-    function buildRawUrl(fileName) {
-      const folderPrefix = hasDotFolder ? "/assets/videos/%252e%252e/" : "/assets/videos/";
-      return rawBase + folderPrefix + strictEncode(fileName);
+    // Encodes each folder segment safely while preserving ".." as %252e%252e
+    function buildRawUrlFromPath(repoPath) {
+      const encodedPath = repoPath.split("/").map(seg => {
+        if (seg === "..") return "%252e%252e";
+        return strictEncodeSegment(seg);
+      }).join("/");
+      return rawBase + "/" + encodedPath;
     }
 
     async function loadArchive() {
       try {
-        const parentRes = await fetch(apiBase + "/contents/assets/videos");
-        if (!parentRes.ok) throw new Error("Could not read assets/videos (HTTP " + parentRes.status + ")");
-        const parentItems = await parentRes.json();
+        // Recursive tree fetch grabs every nested file in 1 single API call
+        const treeRes = await fetch(apiBase + "/git/trees/" + branch + "?recursive=1");
+        if (!treeRes.ok) throw new Error("GitHub API Error (HTTP " + treeRes.status + ")");
+        const treeData = await treeRes.json();
 
-        const dotFolder = parentItems.find(item => item.name === "..");
-        let files = [];
+        const blobs = treeData.tree.filter(item => item.type === "blob");
 
-        if (dotFolder) {
-          hasDotFolder = true;
-          const treeRes = await fetch(apiBase + "/git/trees/" + dotFolder.sha);
-          if (!treeRes.ok) throw new Error("Could not read '..' folder (HTTP " + treeRes.status + ")");
-          const treeData = await treeRes.json();
-
-          files = treeData.tree.map(item => ({ name: item.path }));
-        } else {
-          hasDotFolder = false;
-          files = parentItems;
-        }
-
-        const thumbnails = new Set();
-        files.forEach(f => {
-          if (f.name.toLowerCase().endsWith(".png")) {
-            thumbnails.add(f.name.slice(0, -4));
+        // Build thumbnail lookup for main videos
+        const mainThumbnails = new Set();
+        blobs.forEach(b => {
+          if (b.path.startsWith("assets/videos/") && b.path.toLowerCase().endsWith(".png")) {
+            mainThumbnails.add(b.path.slice(0, -4));
           }
         });
 
-        allVideos = files
-          .filter(f => f.name.toLowerCase().endsWith(".mp4") || f.name.toLowerCase().endsWith(".webm"))
-          .map(f => {
-            const baseName = f.name.replace(/\.(mp4|webm)$/i, "");
-            return {
-              name: f.name,
-              videoUrl: buildRawUrl(f.name),
-              posterUrl: thumbnails.has(baseName) ? buildRawUrl(baseName + ".png") : ""
-            };
-          });
+        blobs.forEach(b => {
+          const lower = b.path.toLowerCase();
+          const fileName = b.path.split("/").pop();
+          const folderParts = b.path.split("/");
 
-        document.getElementById("stats").textContent = allVideos.length + " videos archived";
-        renderVideos(allVideos);
+          // 1. Main Videos folder
+          if (b.path.startsWith("assets/videos/") && (lower.endsWith(".mp4") || lower.endsWith(".webm"))) {
+            const basePath = b.path.replace(/\.(mp4|webm)$/i, "");
+            allItems.push({
+              type: "video",
+              category: "main-video",
+              label: "Main Video",
+              name: fileName,
+              searchKey: b.path.toLowerCase(),
+              url: buildRawUrlFromPath(b.path),
+              poster: mainThumbnails.has(basePath) ? buildRawUrlFromPath(basePath + ".png") : ""
+            });
+          }
+          // 2. Instagram Videos (including reposts)
+          else if (b.path.startsWith("assets/photos/ig/") && (lower.endsWith(".mp4") || lower.endsWith(".webm"))) {
+            const postFolder = folderParts[folderParts.length - 2];
+            const isRepost = b.path.includes("/reposts/");
+            allItems.push({
+              type: "video",
+              category: "ig-video",
+              label: (isRepost ? "IG Repost · " : "IG · ") + postFolder,
+              name: fileName,
+              searchKey: b.path.toLowerCase(),
+              url: buildRawUrlFromPath(b.path),
+              poster: ""
+            });
+          }
+          // 3. Instagram Photos (including reposts)
+          else if (b.path.startsWith("assets/photos/ig/") && (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") || lower.endsWith(".png"))) {
+            const postFolder = folderParts[folderParts.length - 2];
+            const isRepost = b.path.includes("/reposts/");
+            allItems.push({
+              type: "image",
+              category: "ig-photo",
+              label: (isRepost ? "IG Repost · " : "IG · ") + postFolder,
+              name: fileName,
+              searchKey: b.path.toLowerCase(),
+              url: buildRawUrlFromPath(b.path),
+              poster: ""
+            });
+          }
+        });
+
+        applyFilters();
       } catch (err) {
         document.getElementById("stats").textContent = "Failed to load";
         document.getElementById("grid").innerHTML = '<p style="color:#ff6b6b;">Error: ' + err.message + '</p>';
       }
     }
 
-    function renderVideos(list) {
-      const grid = document.getElementById("grid");
-      if (list.length === 0) {
-        grid.innerHTML = "<p>No matching videos found.</p>";
-        return;
-      }
-      grid.innerHTML = list.map(v => `
-        <div class="card">
-          <video controls preload="none" poster="${v.posterUrl}" src="${v.videoUrl}"
-            onerror="this.parentElement.style.borderColor='#ff4d4d'; this.nextElementSibling.querySelector('.err-msg').textContent = 'Playback failed (Error Code ' + (this.error ? this.error.code : 'Unknown') + ')'"></video>
-          <div class="info">
-            <div>${v.name}</div>
-            <div class="err-msg"></div>
-            <a class="raw-link" href="${v.videoUrl}" target="_blank" rel="noopener">Download direct link</a>
-          </div>
-        </div>
-      `).join("");
+    function applyFilters() {
+      const q = document.getElementById("search").value.toLowerCase();
+      const filtered = allItems.filter(item => {
+        const matchesTab = currentFilter === "all" || item.category === currentFilter;
+        const matchesSearch = item.searchKey.includes(q);
+        return matchesTab && matchesSearch;
+      });
+
+      document.getElementById("stats").textContent = "Showing " + filtered.length + " of " + allItems.length + " archived items";
+      renderItems(filtered);
     }
 
-    document.getElementById("search").addEventListener("input", e => {
-      const q = e.target.value.toLowerCase();
-      const filtered = allVideos.filter(v => v.name.toLowerCase().includes(q));
-      document.getElementById("stats").textContent = "Showing " + filtered.length + " of " + allVideos.length + " videos";
-      renderVideos(filtered);
+    function renderItems(list) {
+      const grid = document.getElementById("grid");
+      if (list.length === 0) {
+        grid.innerHTML = "<p>No matching media found.</p>";
+        return;
+      }
+      grid.innerHTML = list.map(item => {
+        const mediaTag = item.type === "video"
+          ? `<video controls preload="none" poster="${item.poster}" src="${item.url}"
+               onerror="this.parentElement.style.borderColor='#ff4d4d'; this.nextElementSibling.querySelector('.err-msg').textContent = 'Playback failed (Code ' + (this.error ? this.error.code : 'Unknown') + ')'"></video>`
+          : `<img loading="lazy" src="${item.url}" alt="${item.name}"
+               onerror="this.parentElement.style.borderColor='#ff4d4d'; this.nextElementSibling.querySelector('.err-msg').textContent = 'Image failed to load'">`;
+
+        return `
+          <div class="card">
+            ${mediaTag}
+            <div class="info">
+              <span class="badge">${item.label}</span>
+              <div>${item.name}</div>
+              <div class="err-msg"></div>
+              <a class="raw-link" href="${item.url}" target="_blank" rel="noopener">Open direct file ↗</a>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        applyFilters();
+      });
     });
+
+    document.getElementById("search").addEventListener("input", applyFilters);
 
     loadArchive();
   </script>
